@@ -2,28 +2,41 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+import os
+
+# from typing import Any, Dict
+# from tavily import TavilyClient
+from ddgs import DDGS
 from mcp.server.fastmcp import FastMCP
-from tavily import TavilyClient
-from typing import Dict, Any
 from requests import get
 
+# Force CUDA to only see your primary NVIDIA dGPU
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
 
+# Initializes the MCP server instance named "mcp_server"
 mcp = FastMCP("mcp_server")
 
-tavily_client = TavilyClient()
+# tavily_client = TavilyClient()                            
 
-
-# Tool for searching the web
+# Registers web_search as an executable function that an LLM can call
 @mcp.tool()
-def search_web(query: str) -> Dict[str, Any]:
-    """Search the web for information"""
-
-    results = tavily_client.search(query)
-
-    return results
-
+def web_search(query: str) -> list[dict]:
+    """Search the web using DuckDuckGo for up-to-date information"""
+    try:
+        with DDGS() as ddgs:
+            results = ddgs.text(query, max_results=3, backend="auto")
+            if not results:
+                return "No results found. Try rephrasing the search query"
+            return results
+    except Exception as e:
+        return f"An error occurred during the search: {e}"
+# def search_web(query: str) -> Dict[str, Any]:
+#     """Search the web for information"""
+#     results = tavily_client.search(query)
+#     return results
 
 # Resources - provide access to langchain-ai repo files
+# Registers a read-only data endpoint identified by a custom URI (github://langchain-ai/...).
 @mcp.resource("github://langchain-ai/langchain-mcp-adapters/main/README.md")
 def github_file():
     """
@@ -39,6 +52,7 @@ def github_file():
 
 
 # Prompt template
+# Registers a reusable system prompt template stored on the server so clients don't have to hardcode instructions.
 @mcp.prompt()
 def prompt():
     """Analyze data from a langchain-ai repo file with comprehensive insights"""
